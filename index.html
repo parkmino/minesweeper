@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>지뢰찾기</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #1a1a2e;
+  --surface: #16213e;
+  --surface2: #0f3460;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.15);
+  --text: #e0e0e0;
+  --text2: #9090a0;
+  --cell-hidden: #2a2a4a;
+  --cell-hidden-hover: #3a3a5e;
+  --cell-revealed: #141428;
+  --cell-border-light: rgba(255,255,255,0.12);
+  --cell-border-dark: rgba(0,0,0,0.4);
+  --mine-bg: #3d1a1a;
+  --flag-color: #ff6b6b;
+  --accent: #4fc3f7;
+  --accent2: #81c784;
+  --danger: #ef5350;
+  --c1: #4fc3f7; --c2: #81c784; --c3: #ff8a65;
+  --c4: #7986cb; --c5: #ef5350; --c6: #26c6da;
+  --c7: #ab47bc; --c8: #90a4ae;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 24px 12px 40px;
+  overflow-x: hidden;
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: 300;
+  letter-spacing: 8px;
+  color: var(--accent);
+  margin-bottom: 20px;
+  text-transform: uppercase;
+}
+
+.top-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.diff-btn {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text2);
+  padding: 7px 18px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: all 0.15s;
+  font-family: inherit;
+}
+.diff-btn:hover { background: rgba(255,255,255,0.07); color: var(--text); }
+.diff-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(79,195,247,0.08); }
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 24px;
+  min-width: 280px;
+  justify-content: space-between;
+}
+
+.stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.stat-label { font-size: 10px; letter-spacing: 2px; color: var(--text2); text-transform: uppercase; }
+.stat-value { font-size: 22px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.stat-value.mines { color: var(--flag-color); }
+.stat-value.timer { color: var(--accent); }
+
+.reset-btn {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text);
+  width: 42px; height: 42px;
+  font-size: 20px;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: all 0.15s;
+  display: flex; align-items: center; justify-content: center;
+}
+.reset-btn:hover { background: rgba(255,255,255,0.07); border-color: var(--accent); }
+
+.board-wrap {
+  overflow: auto;
+  max-width: 100vw;
+}
+
+.board {
+  display: inline-grid;
+  gap: 2px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cell {
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 600;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.08s;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cell.hidden {
+  background: var(--cell-hidden);
+  border-top: 1px solid rgba(255,255,255,0.1);
+  border-left: 1px solid rgba(255,255,255,0.07);
+  border-bottom: 1px solid rgba(0,0,0,0.3);
+  border-right: 1px solid rgba(0,0,0,0.3);
+}
+.cell.hidden:hover { background: var(--cell-hidden-hover); }
+.cell.flagged { background: var(--cell-hidden); }
+.cell.flagged::after { content: '🚩'; font-size: 15px; }
+.cell.question { background: var(--cell-hidden); }
+.cell.question::after { content: '?'; font-size: 16px; color: #ffd54f; font-weight: 700; }
+
+.cell.revealed {
+  background: var(--cell-revealed);
+  border: 1px solid rgba(255,255,255,0.04);
+  cursor: default;
+}
+.cell.revealed:hover { background: var(--cell-revealed); }
+
+.cell.mine-hit {
+  background: var(--mine-bg) !important;
+}
+.cell.mine-revealed { background: #2a1a1a; }
+
+.cell[data-n="1"] { color: var(--c1); }
+.cell[data-n="2"] { color: var(--c2); }
+.cell[data-n="3"] { color: var(--c3); }
+.cell[data-n="4"] { color: var(--c4); }
+.cell[data-n="5"] { color: var(--c5); }
+.cell[data-n="6"] { color: var(--c6); }
+.cell[data-n="7"] { color: var(--c7); }
+.cell[data-n="8"] { color: var(--c8); }
+
+.mine-icon { font-size: 16px; }
+
+.overlay-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.game-overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10,10,20,0.88);
+  border-radius: 12px;
+  gap: 14px;
+  z-index: 10;
+}
+.game-overlay.visible { display: flex; }
+
+.overlay-title {
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+}
+.overlay-title.win { color: var(--accent2); }
+.overlay-title.lose { color: var(--danger); }
+.overlay-sub { font-size: 13px; color: var(--text2); letter-spacing: 1px; }
+.overlay-score { font-size: 14px; color: var(--text2); }
+
+.play-btn {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text);
+  padding: 10px 36px;
+  font-size: 13px;
+  letter-spacing: 3px;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: all 0.15s;
+  font-family: inherit;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+.play-btn:hover { background: rgba(255,255,255,0.08); border-color: var(--accent); color: var(--accent); }
+
+.hint-row {
+  margin-top: 18px;
+  font-size: 11px;
+  color: var(--text2);
+  letter-spacing: 1px;
+  text-align: center;
+  line-height: 2;
+}
+.kbd {
+  display: inline-block;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--text);
+  font-family: monospace;
+}
+
+.best-row {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text2);
+  letter-spacing: 1px;
+  text-align: center;
+}
+</style>
+</head>
+<body>
+
+<h1>Minesweeper</h1>
+
+<div class="top-bar">
+  <button class="diff-btn active" data-diff="easy">쉬움 9×9</button>
+  <button class="diff-btn" data-diff="medium">보통 16×16</button>
+  <button class="diff-btn" data-diff="hard">어려움 30×16</button>
+</div>
+
+<div class="status-bar">
+  <div class="stat">
+    <span class="stat-label">남은 지뢰</span>
+    <span class="stat-value mines" id="mineCount">10</span>
+  </div>
+  <button class="reset-btn" id="resetBtn" title="새 게임">↺</button>
+  <div class="stat">
+    <span class="stat-label">시간</span>
+    <span class="stat-value timer" id="timer">000</span>
+  </div>
+</div>
+
+<div class="overlay-wrap" id="overlayWrap">
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+  </div>
+  <div class="game-overlay" id="gameOverlay">
+    <div class="overlay-title" id="overlayTitle">CLEAR!</div>
+    <div class="overlay-sub" id="overlaySub"></div>
+    <div class="overlay-score" id="overlayScore"></div>
+    <button class="play-btn" id="overlayBtn">Play Again</button>
+  </div>
+</div>
+
+<div class="best-row" id="bestRow"></div>
+
+<div class="hint-row">
+  좌클릭: 열기 &nbsp;|&nbsp; 우클릭 / <span class="kbd">F</span>: 깃발 &nbsp;|&nbsp; <span class="kbd">R</span>: 새 게임 &nbsp;|&nbsp; 숫자+클릭: 주변 자동 열기
+</div>
+
+<script>
+const DIFFS = {
+  easy:   { cols: 9,  rows: 9,  mines: 10 },
+  medium: { cols: 16, rows: 16, mines: 40 },
+  hard:   { cols: 30, rows: 16, mines: 99 },
+};
+
+let cfg = DIFFS.easy;
+let diff = 'easy';
+let grid = [];
+let state = [];  // 'hidden','revealed','flagged','question'
+let minesPlaced = false;
+let gameOver = false;
+let gameWon = false;
+let timerInterval = null;
+let seconds = 0;
+let flagCount = 0;
+let firstClick = true;
+let bests = JSON.parse(localStorage.getItem('ms_bests') || '{}');
+
+const boardEl = document.getElementById('board');
+const mineCountEl = document.getElementById('mineCount');
+const timerEl = document.getElementById('timer');
+const resetBtn = document.getElementById('resetBtn');
+const overlay = document.getElementById('gameOverlay');
+const overlayTitle = document.getElementById('overlayTitle');
+const overlaySub = document.getElementById('overlaySub');
+const overlayScore = document.getElementById('overlayScore');
+const overlayBtn = document.getElementById('overlayBtn');
+const bestRow = document.getElementById('bestRow');
+
+function pad(n, l=3) { return String(n).padStart(l,'0'); }
+
+function initGame() {
+  clearInterval(timerInterval);
+  seconds = 0;
+  flagCount = 0;
+  firstClick = true;
+  gameOver = false;
+  gameWon = false;
+  minesPlaced = false;
+  timerEl.textContent = '000';
+  mineCountEl.textContent = cfg.mines;
+  overlay.classList.remove('visible');
+  resetBtn.textContent = '↺';
+
+  const total = cfg.cols * cfg.rows;
+  grid = Array(total).fill(0);
+  state = Array(total).fill('hidden');
+
+  boardEl.style.gridTemplateColumns = `repeat(${cfg.cols}, 32px)`;
+  boardEl.innerHTML = '';
+
+  for (let i = 0; i < total; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell hidden';
+    cell.dataset.i = i;
+    cell.addEventListener('click', onLeftClick);
+    cell.addEventListener('contextmenu', onRightClick);
+    cell.addEventListener('dblclick', onDblClick);
+    cell.addEventListener('touchstart', onTouchStart, { passive: false });
+    cell.addEventListener('touchend', onTouchEnd, { passive: false });
+    boardEl.appendChild(cell);
+  }
+  updateBestRow();
+}
+
+function placeMines(safeIdx) {
+  const total = cfg.cols * cfg.rows;
+  const safe = new Set(neighbors(safeIdx).concat([safeIdx]));
+  let placed = 0;
+  while (placed < cfg.mines) {
+    const r = Math.floor(Math.random() * total);
+    if (!safe.has(r) && grid[r] !== -1) {
+      grid[r] = -1;
+      placed++;
+    }
+  }
+  for (let i = 0; i < total; i++) {
+    if (grid[i] === -1) continue;
+    grid[i] = neighbors(i).filter(n => grid[n] === -1).length;
+  }
+}
+
+function neighbors(i) {
+  const r = Math.floor(i / cfg.cols), c = i % cfg.cols;
+  const res = [];
+  for (let dr = -1; dr <= 1; dr++)
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < cfg.rows && nc >= 0 && nc < cfg.cols)
+        res.push(nr * cfg.cols + nc);
+    }
+  return res;
+}
+
+function startTimer() {
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    seconds = Math.min(seconds + 1, 999);
+    timerEl.textContent = pad(seconds);
+  }, 1000);
+}
+
+function reveal(i) {
+  if (state[i] !== 'hidden') return;
+  state[i] = 'revealed';
+  const cell = getCellEl(i);
+  cell.classList.remove('hidden');
+  cell.classList.add('revealed');
+
+  if (grid[i] === -1) {
+    cell.classList.add('mine-hit');
+    cell.innerHTML = '<span class="mine-icon">💣</span>';
+    doGameOver();
+    return;
+  }
+  if (grid[i] > 0) {
+    cell.textContent = grid[i];
+    cell.dataset.n = grid[i];
+  }
+  if (grid[i] === 0) {
+    neighbors(i).forEach(n => { if (state[n] === 'hidden') reveal(n); });
+  }
+}
+
+function getCellEl(i) { return boardEl.children[i]; }
+
+let longPressTimer = null;
+let touchMoved = false;
+
+function onTouchStart(e) {
+  touchMoved = false;
+  longPressTimer = setTimeout(() => {
+    if (!touchMoved) {
+      e.preventDefault();
+      const i = parseInt(e.currentTarget.dataset.i);
+      cycleFlag(i);
+    }
+  }, 500);
+}
+
+function onTouchEnd(e) {
+  clearTimeout(longPressTimer);
+}
+
+function onLeftClick(e) {
+  e.preventDefault();
+  if (gameOver || gameWon) return;
+  const i = parseInt(e.currentTarget.dataset.i);
+  if (state[i] === 'flagged' || state[i] === 'question') return;
+  if (state[i] === 'revealed') {
+    chordReveal(i);
+    return;
+  }
+  if (firstClick) {
+    firstClick = false;
+    placeMines(i);
+    startTimer();
+  }
+  reveal(i);
+  checkWin();
+}
+
+function onRightClick(e) {
+  e.preventDefault();
+  if (gameOver || gameWon) return;
+  const i = parseInt(e.currentTarget.dataset.i);
+  if (state[i] === 'revealed') return;
+  cycleFlag(i);
+}
+
+function onDblClick(e) {
+  if (gameOver || gameWon) return;
+  const i = parseInt(e.currentTarget.dataset.i);
+  if (state[i] !== 'revealed') return;
+  chordReveal(i);
+}
+
+function cycleFlag(i) {
+  if (state[i] === 'hidden') {
+    state[i] = 'flagged';
+    flagCount++;
+    const cell = getCellEl(i);
+    cell.classList.remove('hidden');
+    cell.classList.add('flagged');
+    cell.innerHTML = '';
+  } else if (state[i] === 'flagged') {
+    state[i] = 'question';
+    flagCount--;
+    const cell = getCellEl(i);
+    cell.classList.remove('flagged');
+    cell.classList.add('question');
+  } else if (state[i] === 'question') {
+    state[i] = 'hidden';
+    const cell = getCellEl(i);
+    cell.classList.remove('question');
+    cell.classList.add('hidden');
+  }
+  mineCountEl.textContent = cfg.mines - flagCount;
+  checkWin();
+}
+
+function chordReveal(i) {
+  if (grid[i] <= 0) return;
+  const nb = neighbors(i);
+  const flagged = nb.filter(n => state[n] === 'flagged').length;
+  if (flagged === grid[i]) {
+    nb.forEach(n => { if (state[n] === 'hidden') reveal(n); });
+    checkWin();
+  }
+}
+
+function doGameOver() {
+  gameOver = true;
+  clearInterval(timerInterval);
+  resetBtn.textContent = '💀';
+  const total = cfg.cols * cfg.rows;
+  for (let i = 0; i < total; i++) {
+    if (grid[i] === -1 && state[i] !== 'flagged' && state[i] !== 'revealed') {
+      const cell = getCellEl(i);
+      cell.classList.remove('hidden','question');
+      cell.classList.add('revealed','mine-revealed');
+      cell.innerHTML = '<span class="mine-icon">💣</span>';
+    }
+    if (grid[i] !== -1 && state[i] === 'flagged') {
+      const cell = getCellEl(i);
+      cell.innerHTML = '❌';
+    }
+  }
+  overlayTitle.textContent = 'BOOM!';
+  overlayTitle.className = 'overlay-title lose';
+  overlaySub.textContent = '지뢰를 밟았습니다';
+  overlayScore.textContent = `${seconds}초 경과`;
+  overlay.classList.add('visible');
+}
+
+function checkWin() {
+  if (gameOver) return;
+  const total = cfg.cols * cfg.rows;
+  const allClear = Array.from({length: total}, (_,i) => i)
+    .every(i => grid[i] === -1 ? (state[i] === 'flagged' || state[i] === 'hidden') : state[i] === 'revealed');
+  if (!allClear) return;
+
+  gameWon = true;
+  clearInterval(timerInterval);
+  resetBtn.textContent = '🎉';
+
+  for (let i = 0; i < total; i++) {
+    if (grid[i] === -1 && state[i] !== 'flagged') {
+      state[i] = 'flagged';
+      const cell = getCellEl(i);
+      cell.classList.remove('hidden','question');
+      cell.classList.add('flagged');
+      cell.innerHTML = '';
+      flagCount++;
+    }
+  }
+  mineCountEl.textContent = 0;
+
+  const isNew = !bests[diff] || seconds < bests[diff];
+  if (isNew) {
+    bests[diff] = seconds;
+    localStorage.setItem('ms_bests', JSON.stringify(bests));
+  }
+
+  overlayTitle.textContent = 'CLEAR!';
+  overlayTitle.className = 'overlay-title win';
+  overlaySub.textContent = isNew ? '🏆 새 최고 기록!' : '지뢰를 모두 찾았습니다!';
+  overlayScore.textContent = `완료 시간: ${seconds}초`;
+  overlay.classList.add('visible');
+  updateBestRow();
+}
+
+function updateBestRow() {
+  const parts = Object.entries({ easy:'쉬움', medium:'보통', hard:'어려움' })
+    .filter(([k]) => bests[k])
+    .map(([k, label]) => `${label}: ${bests[k]}초`);
+  bestRow.textContent = parts.length ? '최고 기록 — ' + parts.join(' · ') : '';
+}
+
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    diff = btn.dataset.diff;
+    cfg = DIFFS[diff];
+    initGame();
+  });
+});
+
+resetBtn.addEventListener('click', initGame);
+overlayBtn.addEventListener('click', initGame);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') initGame();
+  if (e.key === 'f' || e.key === 'F') {
+    const focused = document.querySelector('.cell:focus');
+    if (focused && !gameOver && !gameWon) {
+      const i = parseInt(focused.dataset.i);
+      if (state[i] !== 'revealed') cycleFlag(i);
+    }
+  }
+});
+
+initGame();
+</script>
+</body>
+</html>
